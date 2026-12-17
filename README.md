@@ -1,70 +1,72 @@
-# Monitor Hz Change v0.2.7
+# Monitor Hz Change v0.2.8
 
-A lightweight Windows command-line utility to programmatically change monitor refresh rates using modern Windows Display Config API.
+Лёгкая утилита командной строки для Windows: показывает подключённые мониторы и меняет их разрешение и частоту обновления.
 
-## Features
-- Detects real monitor friendly names
-- **Single-switch mode**: Changes refresh rate instantly and exits
-- **Dual-switch mode**: Changes refresh rate, waits for a delay, then switches again on the same monitor
-- **Multi-monitor mode**: Switches two monitors to different frequencies simultaneously (no delay)
+## Возможности
+- Выводит имена мониторов и текущий режим экрана.
+- Меняет разрешение через `-r ШИРИНАxВЫСОТА`.
+- Меняет частоту через `-f Гц`.
+- Применяет разрешение и частоту одним действием.
+- Поддерживает настройку двух мониторов и переключение двух режимов с задержкой.
 
-## Usage
+## Использование
+
 ```cmd
-Usage: monitor_hz.exe [options]
-Options:
-  -m <index> [index2]  Monitor index(es) (Default: 1)
-  -f <hz1> [hz2]       Refresh rate(s) in Hz (Default: 50 60)
-  -d <seconds>          Delay between switches in seconds (Default: 2.0)
+monitor_hz.exe [параметры]
+
+  -m <индекс> [индекс2]  Индекс монитора (по умолчанию 0); два индекса — два монитора
+  -f <Гц1> [Гц2]         Частота обновления, в герцах
+  -r <ШxВ> [ШxВ2]        Разрешение, например 1920x1080
+  -d <секунды>           Задержка между режимами одного монитора (по умолчанию 2.0)
+  -h, --help             Показать справку
 ```
 
-Run without parameters to see available monitors:
-```
---------------------------------------------------
-Monitor Index: 0
-  System Name:  \\.\DISPLAY1
-  GPU Model:    Radeon (TM) RX 470 Graphics
-  Monitor Name: SONY TV
-  Current Mode: 1920x1080 @ 50 Hz
---------------------------------------------------
-Monitor Index: 1
-  System Name:  \\.\DISPLAY2
-  GPU Model:    Radeon (TM) RX 470 Graphics
-  Monitor Name: W2243
-  Current Mode: 1920x1080 @ 60 Hz
---------------------------------------------------
+Запуск без параметров показывает справку и список мониторов.
+
+## Примеры
+
+### Изменить только разрешение
+
+```cmd
+monitor_hz.exe -m 0 -r 1920x1080
 ```
 
-## Examples
+### Изменить разрешение и частоту вместе
 
-### Single monitor, single frequency
-
-Change monitor at index 0 to 50 Hz and exit:
-
-```
-monitor_hz.exe -m 0 -f 50
+```cmd
+monitor_hz.exe -m 0 -r 1920x1080 -f 60
 ```
 
-### Single monitor, dual-switch with delay
+### Два монитора с разными разрешениями
 
-Switch monitor 1 to 50 Hz, wait 3 seconds, then revert to 60 Hz:
-
-```
-monitor_hz.exe -m 1 -f 50 60 -d 3
+```cmd
+monitor_hz.exe -m 0 1 -r 1920x1080 1280x720
 ```
 
-### Two monitors, different frequencies (no delay)
+Можно задать одно разрешение для обоих мониторов:
 
-Switch monitor 0 to 50 Hz and monitor 1 to 60 Hz simultaneously:
-
-```
-monitor_hz.exe -m 0 1 -f 50 60
+```cmd
+monitor_hz.exe -m 0 1 -r 1920x1080
 ```
 
-### Two monitors, same frequency (no delay)
+### Два монитора с разрешением и частотой
 
-Switch both monitor 0 and monitor 1 to 60 Hz:
-
-```
-monitor_hz.exe -m 0 1 -f 60
+```cmd
+monitor_hz.exe -m 0 1 -r 1920x1080 1280x720 -f 60 75
 ```
 
+Одно значение частоты или разрешения применяется к обоим мониторам.
+
+### Два режима на одном мониторе с задержкой
+
+Сначала применить 1920x1080 @ 60 Гц, подождать 3 секунды, затем применить 1280x720 @ 50 Гц:
+
+```cmd
+monitor_hz.exe -m 0 -r 1920x1080 1280x720 -f 60 50 -d 3
+```
+
+Если указано только одно из двух значений, оно сохраняется на обоих этапах. Например, команда ниже переключает два размера, оставляя текущую частоту без изменений:
+
+```cmd
+monitor_hz.exe -m 0 -r 1920x1080 1280x720
+```

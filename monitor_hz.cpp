@@ -2,88 +2,70 @@
 #include <cstdio>  // Легковесная библиотека для вывода текста (printf, fprintf)
 #include <cstring> // Легковесная библиотека для сравнения и копирования строк (strcmp, strncpy)
 #include <cstdlib> // Библиотека для конвертации (atoi, atof) и работы с памятью (malloc, free)
+#include <climits>
+#include <cerrno>
 
 void print_help() {
     printf("Usage: monitor_hz.exe [options]\n");
     printf("Options:\n");
     printf("  -m <index> [index2]  Monitor index(es) (Default: 0)\n");
-    printf("  -f <hz1> [hz2]       Refresh rate(s) in Hz (Default: 50 60)\n");
+    printf("  -f <hz1> [hz2]       Refresh rate(s) in Hz\n");
+    printf("  -r <WxH> [WxH2]      Resolution(s), e.g. 1920x1080\n");
     printf("  -d <seconds>         Delay between switches in seconds (Default: 2.0)\n\n");
 }
 
-// ============================================================================
-// 2. ФУНКЦИЯ СКАНИРОВАНИЯ МОНИТОРОВ (Monitor Enumeration Function)
-// Перебирает все активные дисплеи в системе, получает их системные имена,
-// модели видеокарт, понятные пользователю имена (Friendly Name) и текущий режим.
-// ============================================================================
 void list_monitors() {
     printf("Available Monitors in the system:\n");
     printf("--------------------------------------------------\n");
 
     DISPLAY_DEVICE list_dd;
     int index = 0;
-
-    // Цикл перебора всех видео-адаптеров в системе (display devices enumeration)
     while (true) {
         SecureZeroMemory(&list_dd, sizeof(list_dd));
         list_dd.cb = sizeof(list_dd);
         char monitor_friendly_name[250] = "";
 
-        // Если адаптер по данному индексу не найден, выходим из цикла
-        if (!EnumDisplayDevices(NULL, index, &list_dd, 0)) {
-            break;
-        }
+        if (!EnumDisplayDevices(NULL, index, &list_dd, 0)) break;
 
-        // Проверяем, подключен ли конкретный адаптер к рабочему столу
         if (list_dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) {
             DEVMODE list_dm;
             SecureZeroMemory(&list_dm, sizeof(list_dm));
             list_dm.dmSize = sizeof(list_dm);
 
-            // Получаем текущие настройки дисплея (разрешение и частоту)
             if (EnumDisplaySettings(list_dd.DeviceName, ENUM_CURRENT_SETTINGS, &list_dm)) {
                 printf("Monitor Index: %d\n", index);
                 printf("  System Name:  %s\n", list_dd.DeviceName);
                 printf("  GPU Model:    %s\n", list_dd.DeviceString);
 
                 bool found_friendly_name = false;
-
-                // Использование Advanced CCD API для получения реального "маркетингового" имени монитора
                 UINT32 numPathIdentifiers = 0, numModeIdentifiers = 0;
                 if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &numPathIdentifiers, &numModeIdentifiers) == ERROR_SUCCESS) {
                     DISPLAYCONFIG_PATH_INFO* pathArray = (DISPLAYCONFIG_PATH_INFO*)malloc(sizeof(DISPLAYCONFIG_PATH_INFO) * numPathIdentifiers);
                     DISPLAYCONFIG_MODE_INFO* modeArray = (DISPLAYCONFIG_MODE_INFO*)malloc(sizeof(DISPLAYCONFIG_MODE_INFO) * numModeIdentifiers);
 
-                    if (pathArray && modeArray) {
-                        if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &numPathIdentifiers, pathArray, &numModeIdentifiers, modeArray, NULL) == ERROR_SUCCESS) {
-                            for (UINT32 p = 0; p < numPathIdentifiers; ++p) {
-                                DISPLAYCONFIG_SOURCE_DEVICE_NAME sourceName;
-                                SecureZeroMemory(&sourceName, sizeof(sourceName));
-                                sourceName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
-                                sourceName.header.size = sizeof(sourceName);
-                                sourceName.header.adapterId = pathArray[p].sourceInfo.adapterId;
-                                sourceName.header.id = pathArray[p].sourceInfo.id;
+                    if (pathArray && modeArray && QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &numPathIdentifiers, pathArray, &numModeIdentifiers, modeArray, NULL) == ERROR_SUCCESS) {
+                        for (UINT32 p = 0; p < numPathIdentifiers; ++p) {
+                            DISPLAYCONFIG_SOURCE_DEVICE_NAME sourceName;
+                            SecureZeroMemory(&sourceName, sizeof(sourceName));
+                            sourceName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+                            sourceName.header.size = sizeof(sourceName);
+                            sourceName.header.adapterId = pathArray[p].sourceInfo.adapterId;
+                            sourceName.header.id = pathArray[p].sourceInfo.id;
 
-                                if (DisplayConfigGetDeviceInfo(&sourceName.header) == ERROR_SUCCESS) {
-                                    char currentGdiName[32];
-                                    WideCharToMultiByte(CP_ACP, 0, sourceName.viewGdiDeviceName, -1, currentGdiName, sizeof(currentGdiName), NULL, NULL);
-
-                                    // Если имя совпадает с текущим GDI-именем устройства
-                                    if (strcmp(currentGdiName, list_dd.DeviceName) == 0) {
-                                        DISPLAYCONFIG_TARGET_DEVICE_NAME targetName;
-                                        SecureZeroMemory(&targetName, sizeof(targetName));
-                                        targetName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
-                                        targetName.header.size = sizeof(targetName);
-                                        targetName.header.adapterId = pathArray[p].targetInfo.adapterId;
-                                        targetName.header.id = pathArray[p].targetInfo.id;
-
-                                        if (DisplayConfigGetDeviceInfo(&targetName.header) == ERROR_SUCCESS) {
-                                            if (targetName.monitorFriendlyDeviceName[0] != L'\0') {
-                                                WideCharToMultiByte(CP_ACP, 0, targetName.monitorFriendlyDeviceName, -1, monitor_friendly_name, sizeof(monitor_friendly_name), NULL, NULL);
-                                                found_friendly_name = true;
-                                                break;
-                                            }
-                                        }
+                            if (DisplayConfigGetDeviceInfo(&sourceName.header) == ERROR_SUCCESS) {
+                                char currentGdiName[32];
+                                WideCharToMultiByte(CP_ACP, 0, sourceName.viewGdiDeviceName, -1, currentGdiName, sizeof(currentGdiName), NULL, NULL);
+                                if (strcmp(currentGdiName, list_dd.DeviceName) == 0) {
+                                    DISPLAYCONFIG_TARGET_DEVICE_NAME targetName;
+                                    SecureZeroMemory(&targetName, sizeof(targetName));
+                                    targetName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+                                    targetName.header.size = sizeof(targetName);
+                                    targetName.header.adapterId = pathArray[p].targetInfo.adapterId;
+                                    targetName.header.id = pathArray[p].targetInfo.id;
+                                    if (DisplayConfigGetDeviceInfo(&targetName.header) == ERROR_SUCCESS && targetName.monitorFriendlyDeviceName[0] != L'\0') {
+                                        WideCharToMultiByte(CP_ACP, 0, targetName.monitorFriendlyDeviceName, -1, monitor_friendly_name, sizeof(monitor_friendly_name), NULL, NULL);
+                                        found_friendly_name = true;
+                                        break;
                                     }
                                 }
                             }
@@ -93,7 +75,6 @@ void list_monitors() {
                     free(modeArray);
                 }
 
-                // Резервный метод (Fallback), если CCD API не вернуло friendly name монитора
                 if (!found_friendly_name) {
                     DISPLAY_DEVICE monitor_dd;
                     SecureZeroMemory(&monitor_dd, sizeof(monitor_dd));
@@ -106,10 +87,7 @@ void list_monitors() {
                 }
 
                 printf("  Monitor Name: %s\n", monitor_friendly_name);
-                printf("  Current Mode: %ldx%ld @ %ld Hz\n",
-                       list_dm.dmPelsWidth,
-                       list_dm.dmPelsHeight,
-                       list_dm.dmDisplayFrequency);
+                printf("  Current Mode: %ldx%ld @ %ld Hz\n", list_dm.dmPelsWidth, list_dm.dmPelsHeight, list_dm.dmDisplayFrequency);
                 printf("--------------------------------------------------\n");
             }
         }
@@ -117,17 +95,28 @@ void list_monitors() {
     }
 }
 
-// ============================================================================
-// 3. ФУНКЦИЯ ИЗМЕНЕНИЯ ЧАСТОТЫ ОБНОВЛЕНИЯ (Display Switch Execution Function)
-// Ищет монитор по индексу, считывает его текущие низкоуровневые настройки DEVMODE,
-// подменяет поле частоты dmDisplayFrequency и динамически применяет изменения.
-// ============================================================================
-bool switch_monitor(int idx, int target_hz) {
+bool parse_resolution(const char* value, int& width, int& height) {
+    char* end = NULL;
+    errno = 0;
+    long parsed_width = strtol(value, &end, 10);
+    if (errno == ERANGE || end == value || (*end != 'x' && *end != 'X')) return false;
+
+    const char* height_start = end + 1;
+    errno = 0;
+    long parsed_height = strtol(height_start, &end, 10);
+    if (errno == ERANGE || end == height_start || *end != '\0' || parsed_width <= 0 || parsed_height <= 0 ||
+        parsed_width > INT_MAX || parsed_height > INT_MAX) return false;
+
+    width = static_cast<int>(parsed_width);
+    height = static_cast<int>(parsed_height);
+    return width > 0 && height > 0;
+}
+
+bool switch_monitor(int idx, int target_hz, int target_width, int target_height) {
     DISPLAY_DEVICE dd;
     SecureZeroMemory(&dd, sizeof(dd));
     dd.cb = sizeof(dd);
 
-    // Проверяем существование монитора по его числовому индексу
     if (!EnumDisplayDevices(NULL, idx, &dd, 0)) {
         fprintf(stderr, "Error: Could not find monitor with index %d.\n", idx);
         return false;
@@ -137,137 +126,133 @@ bool switch_monitor(int idx, int target_hz) {
     DEVMODE dm;
     SecureZeroMemory(&dm, sizeof(dm));
     dm.dmSize = sizeof(dm);
-
-    // Подгружаем структуру текущих экранных настроек целевого монитора
     if (!EnumDisplaySettings(dd.DeviceName, ENUM_CURRENT_SETTINGS, &dm)) {
         fprintf(stderr, "Error: Could not retrieve display settings for monitor %d.\n", idx);
         return false;
     }
 
-    printf("Switching refresh rate to %d Hz...\n", target_hz);
-    dm.dmDisplayFrequency = target_hz;          // Задаем новую частоту развертки
-    dm.dmFields = DM_DISPLAYFREQUENCY;           // Указываем Windows, что меняется именно флаг частоты
+    DWORD fields = 0;
+    if (target_hz > 0) {
+        dm.dmDisplayFrequency = target_hz;
+        fields |= DM_DISPLAYFREQUENCY;
+    }
+    if (target_width > 0 && target_height > 0) {
+        dm.dmPelsWidth = target_width;
+        dm.dmPelsHeight = target_height;
+        fields |= DM_PELSWIDTH | DM_PELSHEIGHT;
+    }
+    dm.dmFields = fields;
 
-    // Пробуем применить изменения динамически через WinAPI функцию ChangeDisplaySettingsEx
+    printf("Applying mode on monitor %d", idx);
+    if (target_width > 0 && target_height > 0) printf(": %dx%d", target_width, target_height);
+    if (target_hz > 0) printf(" @ %d Hz", target_hz);
+    printf("...\n");
+
     LONG result = ChangeDisplaySettingsEx(dd.DeviceName, &dm, NULL, 0, NULL);
     if (result == DISP_CHANGE_SUCCESSFUL) {
-        printf("Successfully changed to %d Hz.\n", target_hz);
+        printf("Successfully changed monitor %d.\n", idx);
         return true;
-    } else {
-        fprintf(stderr, "Failed to change to %d Hz on monitor %d. Error code: %ld\n", target_hz, idx, result);
-        return false;
     }
+    fprintf(stderr, "Failed to change monitor %d. Error code: %ld\n", idx, result);
+    return false;
 }
 
-// ============================================================================
-// MAIN ОРКЕСТРАТОР (Основная точка входа в программу)
-// ============================================================================
 int main(int argc, char* argv[]) {
-    // Установка стандартных значений (default values)
-    const char* NAME =     "Monitor Refresh Change";
-    const char* VERSION =  "0.2.7";
-	const char* AUTHOR = "(C) antony3d | https://github.com/antony3d/monitor-hz";
-    int monitor_index = 0;
-    int monitor_index2 = -1;
-    int freq1 = 50;
-    int freq2 = 60;
+    const char* NAME = "Monitor Refresh Change";
+    const char* VERSION = "0.2.8";
+    const char* AUTHOR = "(C) antony3d | https://github.com/antony3d/monitor-hz";
+    int monitor_index = 0, monitor_index2 = -1;
+    int freq1 = 0, freq2 = 0;
+    int width1 = 0, height1 = 0, width2 = 0, height2 = 0;
     double delay_seconds = 2.0;
+    bool f_specified = false, f2_specified = false, m2_specified = false;
+    bool r_specified = false, r2_specified = false;
 
-    // Флаги для отслеживания того, что именно пользователь ввел в консоли (argument tracking)
-    bool f_specified = false;
-    bool f2_specified = false;
-    bool m2_specified = false;
-
-    // Всегда выводим название и версию при старте (application branding)
     printf("%s v%s\n", NAME, VERSION);
-	printf("%s\n", AUTHOR);
+    printf("%s\n", AUTHOR);
 
-    // ПРОВЕРКА: Если программа запущена БЕЗ ключей (argc == 1)
     if (argc == 1) {
-        print_help();      // Вызываем функцию справки
-        list_monitors();   // Вызываем независимую функцию сканирования системы
-        return 0;          // Успешный выход из программы
+        print_help();
+        list_monitors();
+        return 0;
     }
 
-    // Парсинг аргументов командной строки (работает, только если переданы ключи)
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
             print_help();
             return 0;
-        }
-        else if (strcmp(argv[i], "-m") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "-m") == 0 && i + 1 < argc) {
             monitor_index = atoi(argv[++i]);
-            // Проверяем, является ли следующий аргумент вторым индексом монитора (без префикса '-')
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 monitor_index2 = atoi(argv[++i]);
                 m2_specified = true;
             }
-        }
-        else if (strcmp(argv[i], "-f") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "-f") == 0 && i + 1 < argc) {
             freq1 = atoi(argv[++i]);
             f_specified = true;
-            // Проверяем, является ли следующий аргумент также частотой (без префикса '-')
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 freq2 = atoi(argv[++i]);
                 f2_specified = true;
             }
-        }
-        else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "-r") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Error: Missing resolution after -r.\n");
+                return 1;
+            }
+            if (!parse_resolution(argv[++i], width1, height1)) {
+                fprintf(stderr, "Error: Invalid resolution. Use -r <width>x<height>, e.g. -r 1920x1080.\n");
+                return 1;
+            }
+            r_specified = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                if (!parse_resolution(argv[++i], width2, height2)) {
+                    fprintf(stderr, "Error: Invalid second resolution. Use -r <width>x<height> [width2xheight2].\n");
+                    return 1;
+                }
+                r2_specified = true;
+            }
+        } else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
             delay_seconds = atof(argv[++i]);
         }
     }
 
-    // Если не заданы частоты — выходим.
-    if (!f_specified) {
-        printf("\nFrequency not set. Use -f <hz> to set it.\n\n");
-		print_help();
+    if (!f_specified && !r_specified) {
+        printf("\nSpecify at least one of -f <hz> or -r <WxH>.\n\n");
+        print_help();
         return 1;
     }
 
-    // Определяем режим работы (operation mode):
-    //   - два монитора  (m2_specified)     → мульти-монитор, без задержки
-    //   - один монитор + две частоты       → последовательное переключение с задержкой
-    //   - один монитор + одна частота      → единственное переключение
     bool multi_monitor = m2_specified;
-
-    // Блок вывода текущих рабочих параметров (runtime configuration print)
+    int stages = (f2_specified || r2_specified) ? 2 : 1;
     printf("Running with parameters:\n");
     if (multi_monitor) {
-        printf(" -> Monitor 1 Index: %d @ %d Hz\n", monitor_index, freq1);
-        printf(" -> Monitor 2 Index: %d @ %d Hz\n", monitor_index2, f2_specified ? freq2 : freq1);
+        printf(" -> Monitor 1 Index: %d\n", monitor_index);
+        printf(" -> Monitor 2 Index: %d\n", monitor_index2);
     } else {
         printf(" -> Monitor Index: %d\n", monitor_index);
-        printf(" -> First Frequency: %d Hz\n", freq1);
-        if (f2_specified) {
-            printf(" -> Second Frequency: %d Hz\n", freq2);
-            printf(" -> Delay: %.2f seconds\n", delay_seconds);
-        }
+        if (stages == 2) printf(" -> Delay: %.2f seconds\n", delay_seconds);
     }
+    if (f_specified) printf(" -> Frequencies: %d%s\n", freq1, f2_specified ? " (two-stage/two-monitor mode)" : " Hz");
+    if (r_specified) printf(" -> Resolution 1: %dx%d%s\n", width1, height1, r2_specified ? " (second value supplied)" : "");
+    if (r2_specified) printf(" -> Resolution 2: %dx%d\n", width2, height2);
     printf("\n");
 
-    // --- Режим 1: два монитора (Dual-monitor mode) ---
     if (multi_monitor) {
-        if (!switch_monitor(monitor_index, freq1)) return 1;
-        int Hz_for_second = f2_specified ? freq2 : freq1;
-        if (!switch_monitor(monitor_index2, Hz_for_second)) return 1;
+        int second_hz = f2_specified ? freq2 : freq1;
+        int second_width = r2_specified ? width2 : width1;
+        int second_height = r2_specified ? height2 : height1;
+        if (!switch_monitor(monitor_index, f_specified ? freq1 : 0, r_specified ? width1 : 0, r_specified ? height1 : 0)) return 1;
+        if (!switch_monitor(monitor_index2, f_specified ? second_hz : 0, r_specified ? second_width : 0, r_specified ? second_height : 0)) return 1;
         return 0;
     }
 
-    // --- Режим 2: один монитор, одна частота (Single switch mode) ---
-    if (!f2_specified) {
-        if (!switch_monitor(monitor_index, freq1)) return 1;
-        printf("Single frequency mode active. Exiting successfully.\n");
-        return 0;
+    if (!switch_monitor(monitor_index, f_specified ? freq1 : 0, r_specified ? width1 : 0, r_specified ? height1 : 0)) return 1;
+    if (stages == 2) {
+        printf("Waiting for %.2f seconds...\n", delay_seconds);
+        Sleep(static_cast<DWORD>(delay_seconds * 1000.0));
+        if (!switch_monitor(monitor_index, f2_specified ? freq2 : (f_specified ? freq1 : 0),
+                            r2_specified ? width2 : (r_specified ? width1 : 0),
+                            r2_specified ? height2 : (r_specified ? height1 : 0))) return 1;
     }
-
-    // --- Режим 3: один монитор, две частоты с задержкой (Ping-pong delay mode) ---
-    if (!switch_monitor(monitor_index, freq1)) return 1;
-
-    printf("Waiting for %.2f seconds...\n", delay_seconds);
-    DWORD delay_ms = static_cast<DWORD>(delay_seconds * 1000.0);
-    Sleep(delay_ms);
-
-    if (!switch_monitor(monitor_index, freq2)) return 1;
-
     return 0;
 }
