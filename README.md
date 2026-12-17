@@ -1,71 +1,71 @@
 # Monitor Hz Change v0.2.8
 
-Лёгкая утилита командной строки для Windows: показывает подключённые мониторы и меняет их разрешение и частоту обновления.
+A lightweight Windows command-line utility to display connected monitors and change their resolution and refresh rate.
 
-## Возможности
-- Выводит имена мониторов и текущий режим экрана.
-- Меняет разрешение через `-r ШИРИНАxВЫСОТА`.
-- Меняет частоту через `-f Гц`.
-- Применяет разрешение и частоту одним действием.
-- Поддерживает настройку двух мониторов и переключение двух режимов с задержкой.
+## Features
+- Displays monitor names and current display modes.
+- Changes resolution with `-r <width>x<height>`.
+- Changes refresh rate with `-f <hz>`.
+- Applies resolution and refresh rate together in one operation.
+- Supports configuring two monitors or switching between two modes on one monitor with a delay.
 
-## Использование
+## Usage
 
 ```cmd
-monitor_hz.exe [параметры]
+monitor_hz.exe [options]
 
-  -m <индекс> [индекс2]  Индекс монитора (по умолчанию 0); два индекса — два монитора
-  -f <Гц1> [Гц2]         Частота обновления, в герцах
-  -r <ШxВ> [ШxВ2]        Разрешение, например 1920x1080
-  -d <секунды>           Задержка между режимами одного монитора (по умолчанию 2.0)
-  -h, --help             Показать справку
+  -m <index> [index2]  Monitor index (default: 0); two indexes select two monitors
+  -f <hz1> [hz2]       Refresh rate(s) in Hz
+  -r <WxH> [WxH2]      Resolution(s), e.g. 1920x1080
+  -d <seconds>         Delay between modes on one monitor (default: 2.0)
+  -h, --help           Show help
 ```
 
-Запуск без параметров показывает справку и список мониторов.
+Run without parameters to show help and list available monitors.
 
-## Примеры
+## Examples
 
-### Изменить только разрешение
+### Change resolution only
 
 ```cmd
 monitor_hz.exe -m 0 -r 1920x1080
 ```
 
-### Изменить разрешение и частоту вместе
+### Change resolution and refresh rate together
 
 ```cmd
 monitor_hz.exe -m 0 -r 1920x1080 -f 60
 ```
 
-### Два монитора с разными разрешениями
+### Set different resolutions on two monitors
 
 ```cmd
 monitor_hz.exe -m 0 1 -r 1920x1080 1280x720
 ```
 
-Можно задать одно разрешение для обоих мониторов:
+A single resolution can be applied to both monitors:
 
 ```cmd
 monitor_hz.exe -m 0 1 -r 1920x1080
 ```
 
-### Два монитора с разрешением и частотой
+### Set resolution and refresh rate on two monitors
 
 ```cmd
 monitor_hz.exe -m 0 1 -r 1920x1080 1280x720 -f 60 75
 ```
 
-Одно значение частоты или разрешения применяется к обоим мониторам.
+A single frequency or resolution value is applied to both monitors.
 
-### Два режима на одном мониторе с задержкой
+### Switch between two modes on one monitor with a delay
 
-Сначала применить 1920x1080 @ 60 Гц, подождать 3 секунды, затем применить 1280x720 @ 50 Гц:
+Apply 1920x1080 @ 60 Hz, wait 3 seconds, then apply 1280x720 @ 50 Hz:
 
 ```cmd
 monitor_hz.exe -m 0 -r 1920x1080 1280x720 -f 60 50 -d 3
 ```
 
-Если указано только одно из двух значений, оно сохраняется на обоих этапах. Например, команда ниже переключает два размера, оставляя текущую частоту без изменений:
+If only one frequency or resolution value is provided, it is kept for both stages. For example, this command switches between two resolutions while leaving the current refresh rate unchanged:
 
 ```cmd
 monitor_hz.exe -m 0 -r 1920x1080 1280x720
