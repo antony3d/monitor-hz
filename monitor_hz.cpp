@@ -11,7 +11,8 @@ void print_help() {
     printf("  -m <index> [index2]  Monitor index(es) (Default: 0)\n");
     printf("  -f <hz1> [hz2]       Refresh rate(s) in Hz\n");
     printf("  -r <WxH> [WxH2]      Resolution(s), e.g. 1920x1080\n");
-    printf("  -d <seconds>         Delay between switches in seconds (Default: 2.0)\n\n");
+    printf("  -d <seconds>         Delay between switches in seconds (Default: 2.0)\n");
+    printf("  -p <seconds>         Wait this many seconds before exiting (Default: 6.0)\n\n");
 }
 
 void list_monitors() {
@@ -157,14 +158,21 @@ bool switch_monitor(int idx, int target_hz, int target_width, int target_height)
     return false;
 }
 
+int pause_and_exit(int code, double pause_seconds = 6.0) {
+    printf("Exiting in %.2f seconds...\n", pause_seconds);
+    Sleep(static_cast<DWORD>(pause_seconds * 1000.0));
+    return code;
+}
+
 int main(int argc, char* argv[]) {
     const char* NAME = "Monitor Refresh Change";
-    const char* VERSION = "0.2.8";
+    const char* VERSION = "0.2.9";
     const char* AUTHOR = "(C) antony3d | https://github.com/antony3d/monitor-hz";
     int monitor_index = 0, monitor_index2 = -1;
     int freq1 = 0, freq2 = 0;
     int width1 = 0, height1 = 0, width2 = 0, height2 = 0;
     double delay_seconds = 2.0;
+    double pause_seconds = 6.0;
     bool f_specified = false, f2_specified = false, m2_specified = false;
     bool r_specified = false, r2_specified = false;
 
@@ -174,13 +182,13 @@ int main(int argc, char* argv[]) {
     if (argc == 1) {
         print_help();
         list_monitors();
-        return 0;
+        return pause_and_exit(0, pause_seconds);
     }
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
             print_help();
-            return 0;
+            return pause_and_exit(0, pause_seconds);
         } else if (strcmp(argv[i], "-m") == 0 && i + 1 < argc) {
             monitor_index = atoi(argv[++i]);
             if (i + 1 < argc && argv[i + 1][0] != '-') {
@@ -197,29 +205,31 @@ int main(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "-r") == 0) {
             if (i + 1 >= argc) {
                 fprintf(stderr, "Error: Missing resolution after -r.\n");
-                return 1;
+                return pause_and_exit(1, pause_seconds);
             }
             if (!parse_resolution(argv[++i], width1, height1)) {
                 fprintf(stderr, "Error: Invalid resolution. Use -r <width>x<height>, e.g. -r 1920x1080.\n");
-                return 1;
+                return pause_and_exit(1, pause_seconds);
             }
             r_specified = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 if (!parse_resolution(argv[++i], width2, height2)) {
                     fprintf(stderr, "Error: Invalid second resolution. Use -r <width>x<height> [width2xheight2].\n");
-                    return 1;
+                    return pause_and_exit(1, pause_seconds);
                 }
                 r2_specified = true;
             }
         } else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
             delay_seconds = atof(argv[++i]);
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            pause_seconds = atof(argv[++i]);
         }
     }
 
     if (!f_specified && !r_specified) {
         printf("\nSpecify at least one of -f <hz> or -r <WxH>.\n\n");
         print_help();
-        return 1;
+        return pause_and_exit(1, pause_seconds);
     }
 
     bool multi_monitor = m2_specified;
@@ -241,18 +251,18 @@ int main(int argc, char* argv[]) {
         int second_hz = f2_specified ? freq2 : freq1;
         int second_width = r2_specified ? width2 : width1;
         int second_height = r2_specified ? height2 : height1;
-        if (!switch_monitor(monitor_index, f_specified ? freq1 : 0, r_specified ? width1 : 0, r_specified ? height1 : 0)) return 1;
-        if (!switch_monitor(monitor_index2, f_specified ? second_hz : 0, r_specified ? second_width : 0, r_specified ? second_height : 0)) return 1;
-        return 0;
+        if (!switch_monitor(monitor_index, f_specified ? freq1 : 0, r_specified ? width1 : 0, r_specified ? height1 : 0)) return pause_and_exit(1, pause_seconds);
+        if (!switch_monitor(monitor_index2, f_specified ? second_hz : 0, r_specified ? second_width : 0, r_specified ? second_height : 0)) return pause_and_exit(1, pause_seconds);
+        return pause_and_exit(0, pause_seconds);
     }
 
-    if (!switch_monitor(monitor_index, f_specified ? freq1 : 0, r_specified ? width1 : 0, r_specified ? height1 : 0)) return 1;
+    if (!switch_monitor(monitor_index, f_specified ? freq1 : 0, r_specified ? width1 : 0, r_specified ? height1 : 0)) return pause_and_exit(1, pause_seconds);
     if (stages == 2) {
         printf("Waiting for %.2f seconds...\n", delay_seconds);
         Sleep(static_cast<DWORD>(delay_seconds * 1000.0));
         if (!switch_monitor(monitor_index, f2_specified ? freq2 : (f_specified ? freq1 : 0),
                             r2_specified ? width2 : (r_specified ? width1 : 0),
-                            r2_specified ? height2 : (r_specified ? height1 : 0))) return 1;
+                            r2_specified ? height2 : (r_specified ? height1 : 0))) return pause_and_exit(1, pause_seconds);
     }
-    return 0;
+    return pause_and_exit(0, pause_seconds);
 }

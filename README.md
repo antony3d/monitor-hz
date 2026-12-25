@@ -1,4 +1,4 @@
-# Monitor Hz Change v0.2.8
+# Monitor Hz Change v0.2.9
 
 A lightweight Windows command-line utility to display connected monitors and change their resolution and refresh rate.
 
@@ -18,6 +18,7 @@ monitor_hz.exe [options]
   -f <hz1> [hz2]       Refresh rate(s) in Hz
   -r <WxH> [WxH2]      Resolution(s), e.g. 1920x1080
   -d <seconds>         Delay between modes on one monitor (default: 2.0)
+  -p <seconds>         Wait this many seconds before exiting (default: 6.0)
   -h, --help           Show help
 ```
 
