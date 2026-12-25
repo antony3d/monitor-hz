@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <conio.h>  // _kbhit() для прерывания паузы по нажатию клавиши
 #include <cstdio>  // Легковесная библиотека для вывода текста (printf, fprintf)
 #include <cstring> // Легковесная библиотека для сравнения и копирования строк (strcmp, strncpy)
 #include <cstdlib> // Библиотека для конвертации (atoi, atof) и работы с памятью (malloc, free)
@@ -12,7 +13,7 @@ void print_help() {
     printf("  -f <hz1> [hz2]       Refresh rate(s) in Hz\n");
     printf("  -r <WxH> [WxH2]      Resolution(s), e.g. 1920x1080\n");
     printf("  -d <seconds>         Delay between switches in seconds (Default: 2.0)\n");
-    printf("  -p <seconds>         Wait this many seconds before exiting (Default: 6.0)\n\n");
+    printf("  -p [seconds]         Pause before exit; any key press skips the wait. No pause if -p is omitted (-p alone = 6.0)\n\n");
 }
 
 void list_monitors() {
@@ -158,21 +159,30 @@ bool switch_monitor(int idx, int target_hz, int target_width, int target_height)
     return false;
 }
 
-int pause_and_exit(int code, double pause_seconds = 6.0) {
-    printf("Exiting in %.2f seconds...\n", pause_seconds);
-    Sleep(static_cast<DWORD>(pause_seconds * 1000.0));
+int pause_and_exit(int code, double pause_seconds = 0.0) {
+    if (pause_seconds <= 0.0) return code;
+
+    printf("Press any key to exit now, or wait %.2f seconds...\n", pause_seconds);
+    DWORD deadline = GetTickCount() + static_cast<DWORD>(pause_seconds * 1000.0);
+    while (GetTickCount() < deadline) {
+        if (_kbhit()) {
+            getchar(); // Проглотить буфер клавиатуры, чтобы прерывание было мгновенным
+            break;
+        }
+        Sleep(50);
+    }
     return code;
 }
 
 int main(int argc, char* argv[]) {
     const char* NAME = "Monitor Refresh Change";
-    const char* VERSION = "0.2.9";
+    const char* VERSION = "0.3.0";
     const char* AUTHOR = "(C) antony3d | https://github.com/antony3d/monitor-hz";
     int monitor_index = 0, monitor_index2 = -1;
     int freq1 = 0, freq2 = 0;
     int width1 = 0, height1 = 0, width2 = 0, height2 = 0;
     double delay_seconds = 2.0;
-    double pause_seconds = 6.0;
+    double pause_seconds = 0.0; // Без -p паузы нет
     bool f_specified = false, f2_specified = false, m2_specified = false;
     bool r_specified = false, r2_specified = false;
 
@@ -221,8 +231,9 @@ int main(int argc, char* argv[]) {
             }
         } else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
             delay_seconds = atof(argv[++i]);
-        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
-            pause_seconds = atof(argv[++i]);
+        } else if (strcmp(argv[i], "-p") == 0) {
+            if (i + 1 < argc && argv[i + 1][0] != '-') pause_seconds = atof(argv[++i]);
+            else pause_seconds = 6.0; // -p без значения — дефолтная пауза 6 секунд
         }
     }
 
