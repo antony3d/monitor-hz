@@ -166,7 +166,7 @@ int pause_and_exit(int code, double pause_seconds = 0.0) {
     DWORD deadline = GetTickCount() + static_cast<DWORD>(pause_seconds * 1000.0);
     while (GetTickCount() < deadline) {
         if (_kbhit()) {
-            getchar(); // Проглотить буфер клавиатуры, чтобы прерывание было мгновенным
+            _getch(); // Мгновенно прерывает паузу по любой клавише без ожидания энтера
             break;
         }
         Sleep(50);
